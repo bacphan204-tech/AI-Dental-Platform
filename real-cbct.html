@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Dental Studio · SC-05 Clinical CBCT Workstation</title>
+  <link rel="stylesheet" href="real-cbct.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a class="brand" href="real-cbct.html">✧ DENTAL<span>STUDIO</span></a>
+      <span class="workspace-tag">SC-05</span>
+      <button id="realCase" aria-haspopup="dialog" aria-label="Danh sách ca"><span>Danh sách ca</span><b id="caseCurrent">Chọn ca</b><span>⌄</span></button>
+      <button type="button" id="openUploadBtn" class="btn-primary btn-sm">＋ Tải ca CT mới</button>
+    </div>
+    <div class="topbar-right">
+      <button id="jobsBtn" class="btn-sm" aria-haspopup="dialog">Tiến trình <b id="jobCount">0</b></button>
+      <div id="gpuJobBanner" class="gpu-job-pill" hidden role="status">
+        <span class="spin-dot"></span>
+        <span id="gpuJobText">Đang dựng full 3D…</span>
+      </div>
+      <button type="button" id="sourceInfo" class="status-pill" title="Xem nguồn dữ liệu, độ phân giải & giới hạn lâm sàng">
+        <span id="sourcePillDot" class="dot"></span>
+        <span id="sourcePillText">Đang tải…</span>
+      </button>
+      <a class="subtle-link" href="index.html">Demo cũ</a>
+    </div>
+  </header>
+
+  <aside id="ctNotice" hidden role="status">
+    <span id="ctMessage"></span><button id="ctDismiss" aria-label="Ẩn thông báo">✕</button>
+    <progress aria-label="Tải và xử lý CT" id="ctProgress" max="100"></progress>
+  </aside>
+  <main class="workstation">
+    <!-- CỘT 1: KHÔNG GIAN GIẢI PHẪU 3D -->
+    <section class="pane pane-3d" aria-label="Mô hình giải phẫu 3D">
+      <div class="pane-head">
+        <div class="pane-title-group">
+          <b id="caseTitle">Đang tải ca…</b>
+          <span id="caseSummary" class="meta-inline"></span>
+        </div>
+        <div class="head-controls">
+          <select id="realTooth" aria-label="Chọn răng nhanh">
+            <option value="">Toàn hàm</option>
+          </select>
+          <button type="button" id="focusTooth" class="btn-sm">Phóng</button>
+          <div class="segmented" role="group" aria-label="Góc nhìn 3D">
+            <button type="button" id="front" title="Nhìn mặt trước toàn hàm">Trước</button>
+            <button type="button" id="side" title="Nhìn từ bên phải">Phải</button>
+            <button type="button" id="leftSide" title="Nhìn từ bên trái">Trái</button>
+            <button type="button" id="top" title="Nhìn từ mặt nhai">Trên</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="stage">
+        <canvas id="realCanvas" aria-label="Hàm 3D CBCT"></canvas>
+        <div class="stage-overlay-top">
+          <span class="stage-badge">ĐANG TẢI…</span>
+          <span id="selectionLabel">Bấm một răng để đối chiếu 3 lát cắt</span>
+          <button type="button" id="prepareKaggleBtn" class="btn-primary btn-sm" hidden>Chuẩn bị notebook Run All</button>
+        </div>
+        <div id="grips"></div>
+        <div id="loading" role="status">Đang tải dữ liệu 3D &amp; lát cắt…</div>
+        <div class="stage-guide" id="stageGuide">
+          <b id="stageTitle">Không gian 3D CBCT</b>
+          <span id="stageHint">Kéo xoay · lăn phóng to · bấm răng để đồng bộ 3 lát cắt.</span>
+        </div>
+      </div>
+
+      <div class="display-bar">
+        <label class="ctrl-range">Xương <input id="bone" aria-label="Độ trong xương hàm" type="range" min="0" max="1" value="0.22" step="0.02"></label>
+        <label class="ctrl-check" title="Lớp nướu ước lượng theo xương ổ răng giúp dễ quan sát — không phải phân đoạn mô mềm từ CBCT"><input id="gums" type="checkbox"> Nướu minh họa</label>
+        <label class="ctrl-check"><input id="pulp" type="checkbox"> Tủy răng</label>
+        <label class="ctrl-check"><input id="others" type="checkbox"> Ống TK &amp; Khác</label>
+        <label class="ctrl-check"><input id="toothColors" type="checkbox"> Màu từng răng</label>
+        <span id="voxelPosition" class="voxel-chip"></span>
+      </div>
+    </section>
+
+    <!-- CỘT 2: 3 LÁT CẮT CBCT ĐỒNG BỘ (MPR) -->
+    <section class="pane pane-mpr" aria-label="Ba lát cắt CBCT đồng bộ">
+      <div class="pane-head mpr-head">
+        <b>3 Lát cắt CBCT</b>
+        <button type="button" id="rulerToggle" class="btn-sm" aria-pressed="false" title="Bấm 2 điểm trên lát cắt để đo khoảng cách mm tham khảo">📏 Đo mm</button>
+      </div>
+      <div class="mpr-controls">
+        <select id="ctWindow" aria-label="Cửa sổ tương phản CT" class="select-sm">
+          <option value="standard">Chuẩn (Xương/Răng)</option>
+          <option value="caries">Tương phản cao (Sâu/Nứt)</option>
+          <option value="apical">Mô mềm / Quanh chóp</option>
+        </select>
+        <label class="ctrl-check"><input id="labelOverlay" type="checkbox" checked> Nhãn phủ</label>
+      </div>
+      <div id="rulerReadout" class="ruler-bar">Preview · không dùng đo lâm sàng</div>
+      <div id="mpr" class="mpr-stack"></div>
+    </section>
+
+    <!-- CỘT 3: TRỢ LÝ AI (5 NHÓM BỆNH) & BẢNG DUYỆT BÁC SĨ -->
+    <aside class="pane pane-clinical" aria-label="Phân tích AI và duyệt ca bác sĩ">
+      <div class="pane-head">
+        <b>Trợ lý AI &amp; Duyệt ca</b>
+        <span id="reviewBadge" class="review-badge">Chưa duyệt</span>
+      </div>
+
+      <!-- 5 nhóm bệnh lý chung 1 lõi (theo lộ trình SC-05) -->
+      <div id="moduleTabs" class="module-tabs" role="tablist" aria-label="5 nhóm bệnh lý CBCT"></div>
+
+      <div class="clinical-scroll">
+        <!-- Hộp chạy AI cho module đang chọn -->
+        <section class="card ai-card" aria-label="Gợi ý AI">
+          <div class="ai-card-top">
+            <div>
+              <h2 id="activeModuleTitle">01 · Sâu răng</h2>
+              <p id="activeModuleScope" class="muted-sm"></p>
+            </div>
+            <span id="aiModelPill" class="model-pill pending">Chờ train AI</span>
+          </div>
+
+          <div class="ai-actions">
+            <select id="analyzeScope" class="select-sm" aria-label="Phạm vi chạy AI">
+              <option value="tooth">Răng đang chọn</option>
+              <option value="full_arch">Toàn hàm</option>
+            </select>
+            <button type="button" id="runAiBtn" class="btn-primary btn-sm">✦ Chạy phân tích AI</button>
+          </div>
+
+          <div id="aiFeedback" class="ai-feedback" hidden></div>
+
+          <details class="checklist-box">
+            <summary>Điểm bác sĩ cần kiểm tra kỹ</summary>
+            <ul id="doctorChecklist"></ul>
+          </details>
+
+          <div class="train-prep-row">
+            <button type="button" id="extractRoiBtn" class="btn-ghost btn-xs" title="Cắt từng răng 3D + mask giữ nguyên tọa độ mm để chuẩn bị dữ liệu gán nhãn / train Giai đoạn 2">✂ Cắt ROI 3D từng răng (chuẩn bị train)</button>
+          </div>
+        </section>
+
+        <!-- Công cụ đánh dấu & sửa vùng 3D của bác sĩ -->
+        <section class="card review-card" aria-label="Đánh dấu và duyệt tổn thương">
+          <div class="card-head">
+            <b>Phát hiện &amp; Dấu bác sĩ</b>
+            <label class="ctrl-check xs"><input id="showAllModules" type="checkbox"> Hiện cả 5 nhóm</label>
+          </div>
+
+          <div class="tool-row">
+            <button type="button" id="addRegion" class="btn-sm">＋ Đánh dấu trên răng</button>
+            <button type="button" id="directEdit" class="btn-sm" aria-pressed="false">✥ Sửa vùng 3D</button>
+            <button type="button" id="undo" class="btn-icon" disabled title="Hoàn tác (Ctrl+Z)">↶</button>
+            <button type="button" id="redo" class="btn-icon" disabled title="Làm lại (Ctrl+Shift+Z)">↷</button>
+          </div>
+          <div id="dragStatus" class="hint-line">Chọn răng → bấm "+ Đánh dấu trên răng" để ghi nhận tổn thương.</div>
+
+          <div id="regions" class="regions"></div>
+
+          <div id="emptyModuleBox" class="empty-box">
+            <span id="emptyModuleText">Chưa có dấu tổn thương nào ở nhóm này.</span>
+            <button type="button" id="confirmNormalBtn" class="btn-sm btn-outline">✓ Xác nhận không bất thường</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Chân bảng duyệt: Kết luận & Chốt ca -->
+      <div class="clinical-foot">
+        <label class="notes-label" for="caseNotes">Kết luận / ghi chú bác sĩ</label>
+        <textarea id="caseNotes" rows="2" placeholder="Tóm tắt chẩn đoán, hướng xử trí hoặc điểm cần theo dõi…"></textarea>
+        <div class="foot-actions">
+          <button type="button" id="saveDraftBtn" class="btn-sm">Lưu nháp</button>
+          <button type="button" id="finalizeBtn" class="btn-primary btn-sm">✓ Chốt bản duyệt</button>
+          <button type="button" id="exportReal" class="btn-sm" title="Xuất báo cáo JSON">↓ JSON</button>
+        </div>
+        <div class="save-meta">
+          <span id="savedState">Chưa lưu phiên này.</span>
+          <button type="button" id="toggleHistoryBtn" class="link-btn" hidden>Lịch sử</button>
+        </div>
+        <div id="historyBox" class="history-box" hidden></div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- MODAL 1: TẢI CA CT MỚI (NHIỀU FILE 2D DICOM / NIFTI / KAGGLE ZIP) -->
+  <dialog id="uploadDialog" closedby="any" aria-labelledby="uploadTitle">
+    <div class="dialog-head">
+      <div>
+        <span class="eyebrow">NHẬP CA BỆNH MỚI</span>
+        <h1 id="uploadTitle">Tải ảnh CT 2D hoặc gói 3D AI</h1>
+      </div>
+      <form method="dialog"><button type="submit" class="btn-icon" aria-label="Đóng">✕</button></form>
+    </div>
+
+    <div class="dialog-tabs" role="tablist" aria-label="Hình thức tải dữ liệu CT">
+      <button type="button" role="tab" id="tabCtRaw" aria-selected="true">1. Tải ảnh CT 2D → Dựng full 3D</button>
+      <button type="button" role="tab" id="tabAiZip" aria-selected="false">2. Nạp gói .zip (dự phòng)</button>
+    </div>
+
+    <div id="panelCtRaw" role="tabpanel" aria-labelledby="tabCtRaw" class="dialog-body">
+      <div class="gpu-bar" id="gpuStatusBar">
+        <div class="gpu-bar-row">
+          <span id="gpuStatusBadge" class="gpu-badge">Đang kiểm tra GPU…</span>
+          <button type="button" id="toggleGpuSetupBtn" class="btn-xs btn-outline">⚙ Cấu hình GPU (1 lần)</button>
+        </div>
+        <div id="gpuSetupBox" class="gpu-setup-box" hidden>
+          <p class="muted-sm">App dùng token để chuẩn bị notebook riêng tư và nhận kết quả đã lưu. Lấy token tại <a href="https://www.kaggle.com/settings/api" target="_blank" rel="noreferrer">kaggle.com/settings/api ↗</a> rồi nạp 1 lần:</p>
+          <div class="gpu-setup-grid">
+            <input id="kaggleUserInput" type="text" placeholder="Kaggle username (vd: nguynhongdfdf)" autocomplete="off">
+            <input id="kaggleKeyInput" type="password" placeholder="API Token (KGAT_...) hoặc key" autocomplete="off">
+            <button type="button" id="saveKaggleBtn" class="btn-primary btn-sm">Lưu GPU</button>
+          </div>
+          <div class="gpu-setup-or">
+            <span>Hoặc chọn file <code>kaggle.json</code>:</span>
+            <button type="button" id="pickKaggleJsonBtn" class="btn-xs">Chọn kaggle.json</button>
+            <input id="kaggleJsonInput" type="file" accept=".json" hidden>
+          </div>
+        </div>
+      </div>
+
+      <div class="rule-banner">
+        <strong>Quy tắc dựng 3D từ ảnh CT 2D (cố định, không bịa giải phẫu):</strong>
+        <ul>
+          <li><b>Tối thiểu bắt buộc: 8 lát cắt 2D DICOM (<code>.dcm</code>) liên tiếp</b> cùng 1 lần chụp (hoặc 1 file Multi-frame DICOM / 1 file 3D <code>.nii.gz</code>).</li>
+          <li><b>Khuyến nghị lâm sàng: ≥ 64 lát</b> (chuẩn máy CBCT 150–500 lát) — <b>chọn bao nhiêu file tùy thích, càng nhiều lát mỏng dựng 3D càng nét.</b></li>
+          <li><b>Từ chối:</b> Ảnh 2D đơn lẻ (JPG, PNG, X-quang toàn cảnh/cận chóp, 1–4 ảnh cắt rời).</li>
+        </ul>
+      </div>
+
+      <label class="field">
+        <span>Mã ca bệnh (không dấu, không khoảng trắng)</span>
+        <input id="uploadCaseId" type="text" placeholder="VD: VINMEC_BN001" value="CA_CT_MOI_01" autocomplete="off">
+      </label>
+
+      <div id="ctDropZone" class="dropzone">
+        <p><b>Kéo thả nhiều file <code>.dcm</code> hoặc <code>.nii.gz</code> vào đây</b></p>
+        <div class="drop-actions">
+          <button type="button" id="pickCtFilesBtn" class="btn-sm">Chọn nhiều file (.dcm / .nii.gz)</button>
+          <button type="button" id="pickCtFolderBtn" class="btn-sm">Chọn nguyên thư mục DICOM</button>
+        </div>
+        <input id="ctFilesInput" type="file" multiple accept=".dcm,.ima,.nii,.gz,application/dicom" hidden>
+        <input id="ctFolderInput" type="file" webkitdirectory directory multiple hidden>
+        <div id="ctSelectionInfo" class="selection-info">Chưa chọn file nào.</div>
+      </div>
+
+      <label class="ctrl-check"><input id="runFullAiCheck" type="checkbox" checked> Mở Kaggle sau khi tải CT</label>
+
+      <p class="muted-sm">Kaggle mở trong tab mới. Chọn GPU và Internet, bấm <b>Run All</b>. Khi thấy <b>Draft Session Running</b>, quay lại tab app để xem tiến trình.</p>
+      <label class="ctrl-check"><input id="fastPreviewCheck" type="checkbox" checked> Chế độ nhanh thử nghiệm · Có thể lệch mask AI, bỏ nướu minh họa</label>
+
+      <div id="ctUploadResult" role="status" class="upload-result" hidden></div>
+
+      <div class="dialog-foot">
+        <form method="dialog"><button type="submit" class="btn-sm" id="ctClose">Đóng</button></form>
+        <button type="button" id="startCtBuildBtn" class="btn-primary" disabled>Tải CT</button>
+      </div>
+    </div>
+
+    <div id="panelAiZip" role="tabpanel" aria-labelledby="tabAiZip" class="dialog-body" hidden>
+      <p class="muted-sm">Nạp trực tiếp file <code>ai_cbct_result_*.zip</code> xuất từ Kaggle GPU (TAPSeg + DentalSegmentator) để tự động kiểm tra, tách 32 răng + tủy và mở ngay trên màn hình 3D.</p>
+      <div id="zipDropZone" class="dropzone">
+        <p><b>Chọn hoặc kéo thả file <code>.zip</code> kết quả AI 3D</b></p>
+        <button type="button" id="pickZipBtn" class="btn-sm">Chọn file .zip</button>
+        <input id="zipFileInput" type="file" accept=".zip" hidden>
+        <div id="zipSelectionInfo" class="selection-info">Chưa chọn file .zip nào.</div>
+      </div>
+      <div id="zipUploadResult" class="upload-result" hidden></div>
+      <div class="dialog-foot">
+        <form method="dialog"><button type="submit" class="btn-sm">Đóng</button></form>
+        <button type="button" id="startZipImportBtn" class="btn-primary" disabled>Nạp gói AI 3D &amp; Mở xem</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL 2: NGUỒN DỮ LIỆU & GIỚI HẠN LÂM SÀNG -->
+  <dialog id="caseDialog" aria-labelledby="caseListTitle" closedby="any">
+    <div class="dialog-head">
+      <div><span class="eyebrow">DENTAL STUDIO</span><h1 id="caseListTitle">Danh sách ca</h1></div>
+      <form method="dialog"><button class="btn-icon" aria-label="Đóng danh sách">✕</button></form>
+    </div>
+    <div class="case-tools">
+      <input type="search" id="caseSearch" placeholder="Tìm tên hoặc mã ca…" aria-label="Tìm tên hoặc mã ca" autocomplete="off">
+      <select id="caseFilter" aria-label="Lọc ca">
+        <option value="all">Tất cả ca</option><option value="preview">Bản xem trước</option>
+        <option value="ai">Kết quả AI</option><option value="expert">Nhãn chuyên gia</option>
+        <option value="trash">Thùng rác</option>
+      </select>
+    </div>
+    <div id="caseAlert" role="status"></div>
+    <div id="caseRows"></div>
+    <div class="case-pager">
+      <span id="caseCount" aria-live="polite"></span>
+      <button id="casePrev" aria-label="Trang trước">‹</button>
+      <span id="casePage"></span>
+      <button id="caseNext" aria-label="Trang sau">›</button>
+    </div>
+  </dialog>
+  <dialog id="caseEdit" aria-labelledby="editTitle">
+    <form id="caseEditForm">
+      <h2 id="editTitle"></h2><p id="editHelp"></p>
+      <input id="editCaseTitle" aria-label="Tên hiển thị" maxlength="80" autocomplete="off">
+      <div id="editError" role="alert"></div>
+      <div class="dialog-foot"><button type="button" id="editCancel">Hủy</button><button type="submit" id="editConfirm" class="btn-primary">Lưu tên</button></div>
+    </form>
+  </dialog>
+  <dialog id="jobsDialog" aria-labelledby="jobsTitle" closedby="any">
+    <div class="dialog-head">
+      <strong id="jobsTitle">Tiến trình dựng 3D</strong>
+      <button class="btn-sm" id="refreshJobs">Làm mới</button>
+      <form method="dialog"><button class="btn-icon" aria-label="Đóng">✕</button></form>
+    </div>
+    <section class="jobs-note">Tạm dừng có hiệu lực sau bước hiện tại. Hủy local giữ lại CT và bản duyệt.
+      Để dừng GPU đã gửi, mở Kaggle và chọn <b>Stop Session</b>.
+      <div id="jobsNotice" role="status"></div>
+    </section>
+    <div id="jobRows"></div>
+  </dialog>
+  <dialog id="infoDialog" closedby="any" aria-labelledby="infoTitle">
+    <div class="dialog-head">
+      <div>
+        <span class="eyebrow">MINH BẠCH DỮ LIỆU &amp; AN TOÀN LÂM SÀNG</span>
+        <h1 id="infoTitle">Thông tin ca đang mở &amp; Giới hạn</h1>
+      </div>
+      <form method="dialog"><button type="submit" class="btn-icon" aria-label="Đóng">✕</button></form>
+    </div>
+    <div id="infoDialogBody" class="dialog-body"></div>
+    <div class="dialog-foot">
+      <a href="assets/real-cbct/ATTRIBUTION.md" target="_blank" class="subtle-link">Ghi nguồn &amp; trích dẫn ↗</a>
+      <form method="dialog"><button type="submit" class="btn-primary btn-sm">Đã hiểu</button></form>
+    </div>
+  </dialog>
+
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="real-cbct.js"></script>
+</body>
+</html>
